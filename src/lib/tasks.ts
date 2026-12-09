@@ -1,9 +1,17 @@
-import type { DateKey, Priority, Task } from '../types';
+import type { DateKey, Priority, Task, TaskStatus } from '../types';
 import { addDaysKey, combineDateTime, fromDateKey, timestampToDateKey, toDateKey } from './date';
 
 export const PRIORITY_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 export const PRIORITY_LABEL: Record<Priority, string> = { high: '高', medium: '中', low: '低' };
 export const PRIORITIES: Priority[] = ['high', 'medium', 'low'];
+
+export const TASK_STATUSES: TaskStatus[] = ['todo', 'in_progress', 'completed'];
+export const STATUS_LABEL: Record<TaskStatus, string> = { todo: '要做', in_progress: '進行中', completed: '已完成' };
+
+/** 尚未完成（要做或進行中）。 */
+export function isOpenTask(task: Pick<Task, 'status'>): boolean {
+  return task.status !== 'completed';
+}
 
 export type TaskFilter = 'all' | 'today' | 'tomorrow' | 'next7' | 'overdue' | 'completed';
 export type TaskSort = 'priority' | 'dueDate' | 'createdAt';
@@ -30,7 +38,7 @@ export function getTaskDeadline(task: Pick<Task, 'dueDate' | 'dueTime'>): Date |
 }
 
 export function isOverdue(task: Task, now: Date): boolean {
-  if (task.status !== 'todo') return false;
+  if (!isOpenTask(task)) return false;
   const deadline = getTaskDeadline(task);
   if (!deadline) return false;
   return task.dueTime ? now.getTime() > deadline.getTime() : now.getTime() >= deadline.getTime();
@@ -61,7 +69,7 @@ export function sortTasks(tasks: Task[], sort: TaskSort = 'priority'): Task[] {
   const list = [...tasks];
   list.sort((a, b) => {
     // 尚未完成的任務永遠排在已完成之前
-    if (a.status !== b.status) return a.status === 'todo' ? -1 : 1;
+    if (isOpenTask(a) !== isOpenTask(b)) return isOpenTask(a) ? -1 : 1;
     const byPriority = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
     const byCreated = a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
     if (sort === 'dueDate') return compareByDue(a, b) || byPriority || byCreated;
@@ -104,12 +112,42 @@ export function filterTasks(tasks: Task[], query: TaskQuery, now: Date): Task[] 
   });
 }
 
-/** 切換完成狀態：完成時記錄 completedAt，取消完成時清除。 */
-export function toggleTaskStatus(task: Task, now: Date): Task {
+/** 改變任務狀態：變成已完成時記錄 completedAt，離開已完成時清除。狀態沒變時原樣回傳。 */
+export function setTaskStatus(task: Task, status: TaskStatus, now: Date): Task {
+  if (task.status === status) return task;
   const iso = now.toISOString();
-  return task.status === 'todo'
-    ? { ...task, status: 'completed', completedAt: iso, updatedAt: iso }
-    : { ...task, status: 'todo', completedAt: null, updatedAt: iso };
+  // 換欄時拿掉舊欄位的手動順序，避免在新欄位排到奇怪的位置
+  const { boardOrder: _old, ...rest } = task;
+  return { ...rest, status, completedAt: status === 'completed' ? iso : null, updatedAt: iso };
+}
+
+/** 勾選框：未完成（要做或進行中）→ 已完成；已完成 → 要做。 */
+export function toggleTaskStatus(task: Task, now: Date): Task {
+  return setTaskStatus(task, task.status === 'completed' ? 'todo' : 'completed', now);
+}
+
+const byDueThenCreated = (a: Task, b: Task) =>
+  compareByDue(a, b) || (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
+
+/**
+ * 看板欄位內的排序：
+ * 1. 手動拖曳排過的（有 boardOrder）依使用者排的順序在上面
+ * 2. 其餘依 fallback（預設：截止日期時間，沒有日期的排最後，再依建立時間）
+ */
+export function sortForBoard(tasks: Task[], fallback: (a: Task, b: Task) => number = byDueThenCreated): Task[] {
+  return [...tasks].sort((a, b) => {
+    const ao = a.boardOrder;
+    const bo = b.boardOrder;
+    if (ao !== undefined && bo !== undefined) return ao - bo || fallback(a, b);
+    if (ao !== undefined) return -1;
+    if (bo !== undefined) return 1;
+    return fallback(a, b);
+  });
+}
+
+/** 看板上由上到下的任務 id → boardOrder（0, 1, 2…）。 */
+export function boardOrderFor(orderedIds: string[]): Map<string, number> {
+  return new Map(orderedIds.map((id, i) => [id, i]));
 }
 
 export interface DayStats {

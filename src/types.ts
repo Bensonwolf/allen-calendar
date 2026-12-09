@@ -12,7 +12,8 @@ export type DateKey = string;
 export type TimeString = string;
 export type Timestamp = string;
 
-export type TaskStatus = 'todo' | 'completed';
+/** todo = 要做、in_progress = 進行中、completed = 已完成 */
+export type TaskStatus = 'todo' | 'in_progress' | 'completed';
 export type Priority = 'high' | 'medium' | 'low';
 
 /** 任務：需要完成的事情，具有完成狀態。 */
@@ -28,6 +29,8 @@ export interface Task {
   createdAt: Timestamp;
   updatedAt: Timestamp;
   completedAt: Timestamp | null;
+  /** 看板欄位內手動排列的順序（小的在上）；沒拖曳排過的任務沒有這個欄位，依截止日期排。 */
+  boardOrder?: number;
 }
 
 /** 行程：特定時間的安排，沒有完成狀態。 */

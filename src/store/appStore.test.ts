@@ -88,6 +88,49 @@ describe('任務 CRUD 與狀態切換', () => {
     expect(store.getState().tasks).toHaveLength(1);
   });
 
+  it('看板拖曳改變狀態會立即保存，重新載入後仍是進行中', () => {
+    const storage = new FakeStorage();
+    const store = createAppStore(new LocalStorageRepository(storage));
+    const task = store.getState().addTask({ title: 'A', dueDate: '2026-11-20' })!;
+    expect(store.getState().setTaskStatus(task.id, 'in_progress')!.status).toBe('in_progress');
+    const reloaded = createAppStore(new LocalStorageRepository(storage)).getState().tasks[0];
+    expect(reloaded.status).toBe('in_progress');
+    expect(reloaded.completedAt).toBeNull();
+    expect(reloaded.dueDate).toBe('2026-11-20');
+  });
+
+  it('同一欄上下拖曳排序會保存，重新載入後順序不變', () => {
+    const storage = new FakeStorage();
+    const store = createAppStore(new LocalStorageRepository(storage));
+    const a = store.getState().addTask({ title: 'A' })!;
+    const b = store.getState().addTask({ title: 'B' })!;
+    const c = store.getState().addTask({ title: 'C' })!;
+    store.getState().moveTaskOnBoard(c.id, 'todo', [c.id, a.id, b.id]);
+    const reloaded = createAppStore(new LocalStorageRepository(storage)).getState().tasks;
+    const order = Object.fromEntries(reloaded.map((t) => [t.title, t.boardOrder]));
+    expect(order).toEqual({ C: 0, A: 1, B: 2 });
+  });
+
+  it('拖到別欄的指定位置：狀態與順序一起改', () => {
+    const store = createAppStore(new MemoryRepository());
+    const a = store.getState().addTask({ title: 'A' })!;
+    const b = store.getState().addTask({ title: 'B' })!;
+    store.getState().setTaskStatus(b.id, 'in_progress');
+    const moved = store.getState().moveTaskOnBoard(a.id, 'in_progress', [a.id, b.id])!;
+    expect(moved.status).toBe('in_progress');
+    expect(moved.boardOrder).toBe(0);
+    expect(store.getState().tasks.find((t) => t.id === b.id)!.boardOrder).toBe(1);
+  });
+
+  it('拖到同一欄不會重新存檔', () => {
+    const repo = new MemoryRepository();
+    const store = createAppStore(repo);
+    const task = store.getState().addTask({ title: 'A' })!;
+    repo.failSave = true;
+    store.getState().setTaskStatus(task.id, 'todo');
+    expect(store.getState().saveErrorCount).toBe(0);
+  });
+
   it('修改日期後任務只出現在新日期（行事曆同步、沒有重複資料）', () => {
     const store = createAppStore(new MemoryRepository());
     const task = store.getState().addTask({ title: '完成期末報告', dueDate: '2026-11-20', dueTime: '18:00' })!;
@@ -247,6 +290,16 @@ describe('備份：匯出 → 清除 → 匯入', () => {
     expect(importFromJson(JSON.stringify(badDate)).ok).toBe(false);
     const badEvent = { version: 1, tasks: [], categories: [], events: [{ ...meeting, id: 'e', endTime: '10:00' }] };
     expect(importFromJson(JSON.stringify(badEvent)).ok).toBe(false);
+  });
+
+  it('可匯入進行中的任務；舊版只有要做／已完成的備份也能匯入', () => {
+    const base = { version: 1, events: [], categories: [] };
+    const task = { id: 'a', title: 'A', priority: 'low', dueDate: '2026-11-20' };
+    const inProgress = importFromJson(JSON.stringify({ ...base, tasks: [{ ...task, status: 'in_progress' }] }));
+    expect(inProgress.ok && inProgress.data.tasks[0].status).toBe('in_progress');
+    const old = importFromJson(JSON.stringify({ ...base, tasks: [{ ...task, status: 'todo' }] }));
+    expect(old.ok && old.data.tasks[0].status).toBe('todo');
+    expect(importFromJson(JSON.stringify({ ...base, tasks: [{ ...task, status: 'doing' }] })).ok).toBe(false);
   });
 
   it('匯入時修復可修復的問題：未知分類、狀態與完成時間不一致', () => {

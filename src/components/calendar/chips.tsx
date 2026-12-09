@@ -36,7 +36,7 @@ export function TaskChip({ task, categories }: { task: Task; categories: Categor
         e.stopPropagation();
         openTaskDetail(task.id);
       }}
-      title={task.title}
+      title={`${task.title}（${task.status === 'completed' ? '已完成' : task.status === 'in_progress' ? '進行中' : '要做'}）`}
       className={`flex w-full min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-left text-[11px] leading-4 transition-colors hover:bg-surface2 ${
         done ? 'text-faint' : 'text-ink'
       }`}
@@ -46,6 +46,7 @@ export function TaskChip({ task, categories }: { task: Task; categories: Categor
         style={{ borderColor: color, backgroundColor: done ? color : 'transparent' }}
       >
         {done && <Check size={8} strokeWidth={4} className="text-white" />}
+        {task.status === 'in_progress' && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />}
       </span>
       <span className={`truncate ${done ? 'line-through' : ''}`}>{task.title}</span>
     </button>

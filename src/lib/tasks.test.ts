@@ -7,6 +7,8 @@ import {
   groupTasksByDate,
   isOverdue,
   isTodayTask,
+  setTaskStatus,
+  sortForBoard,
   sortTasks,
   toggleTaskStatus,
 } from './tasks';
@@ -54,6 +56,65 @@ describe('任務狀態切換', () => {
     toggleTaskStatus(task, NOW);
     expect(task.status).toBe('todo');
     expect(task.completedAt).toBeNull();
+  });
+});
+
+describe('三種狀態（看板）', () => {
+  it('要做 → 進行中 不會記錄完成時間', () => {
+    const t = setTaskStatus(makeTask(), 'in_progress', NOW);
+    expect(t.status).toBe('in_progress');
+    expect(t.completedAt).toBeNull();
+  });
+
+  it('進行中 → 已完成 記錄完成時間；已完成 → 進行中 清除完成時間', () => {
+    const done = setTaskStatus(setTaskStatus(makeTask(), 'in_progress', NOW), 'completed', NOW);
+    expect(done.completedAt).toBe(NOW.toISOString());
+    const back = setTaskStatus(done, 'in_progress', NOW);
+    expect(back.status).toBe('in_progress');
+    expect(back.completedAt).toBeNull();
+  });
+
+  it('狀態沒變時回傳同一個物件（不觸發存檔）', () => {
+    const t = makeTask();
+    expect(setTaskStatus(t, 'todo', NOW)).toBe(t);
+  });
+
+  it('勾選進行中的任務會變成已完成，取消勾選回到要做', () => {
+    const done = toggleTaskStatus(setTaskStatus(makeTask(), 'in_progress', NOW), NOW);
+    expect(done.status).toBe('completed');
+    expect(toggleTaskStatus(done, NOW).status).toBe('todo');
+  });
+
+  it('進行中的任務也會逾期，並算在今日未完成', () => {
+    const t = setTaskStatus(makeTask({ dueDate: '2026-11-10' }), 'in_progress', NOW);
+    expect(isOverdue(t, NOW)).toBe(true);
+    const today = setTaskStatus(makeTask({ dueDate: TODAY }), 'in_progress', NOW);
+    expect(getDayStats([today], TODAY)).toEqual({ total: 1, done: 0, remaining: 1, percent: 0 });
+  });
+
+  it('看板排序：依截止日期時間，沒有日期的排最後', () => {
+    const none = makeTask();
+    const late = makeTask({ dueDate: '2026-11-20' });
+    const earlyTime = makeTask({ dueDate: '2026-11-18', dueTime: '09:00' });
+    const earlyNoTime = makeTask({ dueDate: '2026-11-18' });
+    expect(sortForBoard([none, late, earlyNoTime, earlyTime]).map((t) => t.id)).toEqual([
+      earlyTime.id,
+      earlyNoTime.id,
+      late.id,
+      none.id,
+    ]);
+  });
+
+  it('手動排過的順序優先，沒排過的接在後面依日期', () => {
+    const a = makeTask({ dueDate: '2026-11-18' });
+    const b = makeTask({ dueDate: '2026-11-20', boardOrder: 1 });
+    const c = makeTask({ boardOrder: 0 });
+    expect(sortForBoard([a, b, c]).map((t) => t.id)).toEqual([c.id, b.id, a.id]);
+  });
+
+  it('換欄時清掉舊的手動順序', () => {
+    const t = setTaskStatus(makeTask({ boardOrder: 3 }), 'in_progress', NOW);
+    expect(t.boardOrder).toBeUndefined();
   });
 });
 

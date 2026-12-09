@@ -1,10 +1,10 @@
 import { create } from 'zustand';
-import type { AppData, CalendarEvent, Category, EventInput, Task, TaskInput, UserSettings } from '../types';
+import type { AppData, CalendarEvent, Category, EventInput, Task, TaskInput, TaskStatus, UserSettings } from '../types';
 import { isValidDateKey, isValidTime } from '../lib/date';
 import { CURRENT_VERSION, OTHER_CATEGORY_ID, createDefaultData, createId } from '../lib/defaults';
 import { validateEventTimes } from '../lib/events';
 import type { DataRepository, LoadStatus } from '../lib/storage';
-import { toggleTaskStatus } from '../lib/tasks';
+import { boardOrderFor, setTaskStatus as setTaskStatusPure, toggleTaskStatus } from '../lib/tasks';
 
 export interface AppState {
   tasks: Task[];
@@ -20,6 +20,13 @@ export interface AppState {
   updateTask(id: string, patch: Partial<TaskInput>): Task | null;
   deleteTask(id: string): boolean;
   toggleTask(id: string): Task | null;
+  /** 改變任務狀態（看板拖曳用）；狀態沒變時不存檔。 */
+  setTaskStatus(id: string, status: TaskStatus): Task | null;
+  /**
+   * 看板拖曳放下：把任務移到 status 欄，並以 orderedIds（該欄由上到下的任務 id，含被拖的任務）
+   * 作為新的手動順序。一次存檔。
+   */
+  moveTaskOnBoard(id: string, status: TaskStatus, orderedIds: string[]): Task | null;
 
   addEvent(input: EventInput): CalendarEvent | null;
   updateEvent(id: string, patch: Partial<EventInput>): CalendarEvent | null;
@@ -133,6 +140,31 @@ export function createAppStore(repo: DataRepository) {
         const next = toggleTaskStatus(current, new Date());
         commit({ tasks: get().tasks.map((t) => (t.id === id ? next : t)) });
         return next;
+      },
+
+      setTaskStatus(id, status) {
+        const current = get().tasks.find((t) => t.id === id);
+        if (!current) return null;
+        const next = setTaskStatusPure(current, status, new Date());
+        if (next !== current) commit({ tasks: get().tasks.map((t) => (t.id === id ? next : t)) });
+        return next;
+      },
+
+      moveTaskOnBoard(id, status, orderedIds) {
+        const current = get().tasks.find((t) => t.id === id);
+        if (!current) return null;
+        const moved = setTaskStatusPure(current, status, new Date());
+        const order = boardOrderFor(orderedIds);
+        let changed = moved !== current;
+        const tasks = get().tasks.map((t) => {
+          const base = t.id === id ? moved : t;
+          const pos = order.get(t.id);
+          if (pos === undefined || base.boardOrder === pos) return base;
+          changed = true;
+          return { ...base, boardOrder: pos };
+        });
+        if (changed) commit({ tasks });
+        return tasks.find((t) => t.id === id) ?? null;
       },
 
       addEvent(input) {

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useAppStore } from '../store';
 import { useUI } from '../store/uiStore';
-import type { CalendarEvent, Task } from '../types';
+import { STATUS_LABEL } from '../lib/tasks';
+import type { CalendarEvent, Task, TaskStatus } from '../types';
 
 /** 任務的操作：包含 Toast 回饋與刪除確認，讓各個畫面行為一致。 */
 export function useTaskActions() {
@@ -11,6 +12,11 @@ export function useTaskActions() {
         const next = useAppStore.getState().toggleTask(task.id);
         if (!next) return;
         useUI.getState().toast(next.status === 'completed' ? `已完成「${next.title}」` : `已將「${next.title}」移回要做`);
+      },
+      moveTo(task: Task, status: TaskStatus) {
+        if (task.status === status) return;
+        const next = useAppStore.getState().setTaskStatus(task.id, status);
+        if (next) useUI.getState().toast(`已將「${next.title}」移到${STATUS_LABEL[status]}`);
       },
       open(task: Task) {
         useUI.getState().openTaskDetail(task.id);

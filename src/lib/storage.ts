@@ -50,7 +50,7 @@ function parseTask(v: unknown, i: number, categoryIds: Set<string>, now: string)
   const where = `第 ${i + 1} 筆任務`;
   if (!isObject(v)) fail(`${where}格式不正確`);
   const title = reqString(v.title, `${where}的標題`).trim();
-  if (v.status !== 'todo' && v.status !== 'completed') fail(`${where}的狀態不正確`);
+  if (v.status !== 'todo' && v.status !== 'in_progress' && v.status !== 'completed') fail(`${where}的狀態不正確`);
   if (v.priority !== 'high' && v.priority !== 'medium' && v.priority !== 'low') fail(`${where}的優先級不正確`);
   if (v.dueDate != null && !isValidDateKey(v.dueDate)) fail(`${where}的日期格式不正確`);
   if (v.dueTime != null && !isValidTime(v.dueTime)) fail(`${where}的時間格式不正確`);
@@ -71,6 +71,8 @@ function parseTask(v: unknown, i: number, categoryIds: Set<string>, now: string)
     updatedAt,
     // 狀態與 completedAt 必須一致
     completedAt: v.status === 'completed' ? ((v.completedAt as string | null | undefined) ?? updatedAt) : null,
+    // 看板排序是選用欄位，舊資料沒有也沒關係
+    ...(typeof v.boardOrder === 'number' && Number.isFinite(v.boardOrder) ? { boardOrder: v.boardOrder } : {}),
   };
 }
 

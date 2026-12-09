@@ -47,6 +47,9 @@ export function TaskItem({ task, now, hideDate = false }: TaskItemProps) {
           {task.title}
         </span>
         <span className={`mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 ${done ? 'opacity-60' : ''}`}>
+          {task.status === 'in_progress' && (
+            <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-medium text-primary">進行中</span>
+          )}
           {!done && <PriorityBadge priority={task.priority} />}
           {category && <CategoryTag name={category.name} color={category.color} />}
           {!done && dueText && (

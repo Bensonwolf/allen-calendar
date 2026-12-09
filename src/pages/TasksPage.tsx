@@ -1,7 +1,8 @@
-import { Inbox, Plus } from 'lucide-react';
+import { Columns3, Inbox, List, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { QuickAdd } from '../components/tasks/QuickAdd';
+import { TaskBoard } from '../components/tasks/TaskBoard';
 import { TaskItem } from '../components/tasks/TaskItem';
 import { EmptyState, PageHeader } from '../components/ui/primitives';
 import { useNow } from '../hooks/useNow';
@@ -45,6 +46,9 @@ export default function TasksPage() {
   const [params, setParams] = useSearchParams();
   const rawFilter = params.get('filter');
   const filter: TaskFilter = isFilter(rawFilter) ? rawFilter : 'all';
+  // 預設看板；帶有篩選條件的連結（例如首頁的「查看全部逾期任務」）直接開清單
+  const view: 'board' | 'list' = params.get('view') === 'list' || rawFilter ? 'list' : 'board';
+  const setView = (next: 'board' | 'list') => setParams(next === 'list' ? { view: 'list' } : {}, { replace: true });
   const [categoryId, setCategoryId] = useState('');
   const [priority, setPriority] = useState<Priority | ''>('');
   const [sort, setSort] = useState<TaskSort>('priority');
@@ -79,13 +83,41 @@ export default function TasksPage() {
         title="待辦事項"
         subtitle={`共 ${counts.all} 件待完成${counts.overdue > 0 ? `，其中 ${counts.overdue} 件已逾期` : ''}`}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => openTaskForm({ dueDate: quickAddDate })}>
-            <Plus size={16} />
-            新增任務
-          </button>
+          <>
+            <div className="segmented" role="group" aria-label="檢視方式">
+              <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')} className="flex items-center gap-1.5">
+                <Columns3 size={15} />
+                看板
+              </button>
+              <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')} className="flex items-center gap-1.5">
+                <List size={15} />
+                清單
+              </button>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => openTaskForm({ dueDate: quickAddDate })}>
+              <Plus size={16} />
+              新增任務
+            </button>
+          </>
         }
       />
 
+      {view === 'board' ? (
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <select className="input w-auto" value={activeCategory} onChange={(e) => setCategoryId(e.target.value)} aria-label="依分類篩選">
+              <option value="">所有分類</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-faint">拖曳卡片即可改變狀態，點卡片查看細節；有日期的任務會同步顯示在行事曆</p>
+          </div>
+          <TaskBoard now={now} categoryId={activeCategory} />
+        </>
+      ) : (
       <div className="card p-3 sm:p-4">
         {filter !== 'completed' && filter !== 'overdue' && (
           <div className="pb-3">
@@ -105,7 +137,7 @@ export default function TasksPage() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setParams(f === 'all' ? {} : { filter: f }, { replace: true })}
+                onClick={() => setParams(f === 'all' ? { view: 'list' } : { view: 'list', filter: f }, { replace: true })}
                 className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${
                   active ? 'bg-primary-soft text-primary' : 'text-muted hover:bg-surface2 hover:text-ink'
                 }`}
@@ -177,6 +209,7 @@ export default function TasksPage() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { EmptyState } from '../components/ui/primitives';
 import { useNow } from '../hooks/useNow';
 import { addDaysKey, formatDayLabel, formatFullDate, formatMonthDay, getGreeting, toDateKey } from '../lib/date';
 import { getEventsOnDay } from '../lib/events';
-import { getCompletionPercent, isOverdue, isTodayTask, sortTasks } from '../lib/tasks';
+import { getCompletionPercent, isOpenTask, isOverdue, isTodayTask, sortTasks } from '../lib/tasks';
 import { useAppStore } from '../store';
 import { useUI } from '../store/uiStore';
 import type { CalendarEvent, DateKey, Task } from '../types';
@@ -35,7 +35,7 @@ export default function Dashboard() {
     const todays = tasks.filter((t) => isTodayTask(t, today));
     return {
       todo: sortTasks(
-        todays.filter((t) => t.status === 'todo'),
+        todays.filter(isOpenTask),
         'priority',
       ),
       done: todays
@@ -56,7 +56,7 @@ export default function Dashboard() {
     for (let i = 1; i <= 7; i++) {
       const date = addDaysKey(today, i);
       const dayTasks = sortTasks(
-        tasks.filter((t) => t.dueDate === date && t.status === 'todo'),
+        tasks.filter((t) => t.dueDate === date && isOpenTask(t)),
         'priority',
       );
       const dayEvents = getEventsOnDay(events, date);

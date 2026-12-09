@@ -40,7 +40,7 @@ export default function CalendarPage() {
   }, [setSelectedDate]);
 
   const tasksByDate = useMemo(
-    () => groupTasksByDate(settings.showCompleted ? tasks : tasks.filter((t) => t.status === 'todo')),
+    () => groupTasksByDate(settings.showCompleted ? tasks : tasks.filter((t) => t.status !== 'completed')),
     [tasks, settings.showCompleted],
   );
 
